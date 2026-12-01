@@ -1,10 +1,10 @@
-name: Build DNSTT Client
+name: Manual Build DNSTT-CLIENT
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Tag versi release (contoh: v1.0.0)"
+        description: "Versi rilis (contoh: v1.0.0)"
         required: true
         default: "v1.0.0"
 
@@ -20,20 +20,21 @@ jobs:
         include:
           - goos: linux
             goarch: amd64
-            arch_name: x86_64
+            output: dnstt-client-x86_64
 
           - goos: linux
             goarch: arm64
-            arch_name: aarch64
+            output: dnstt-client-aarch64
 
           - goos: linux
             goarch: arm
             goarm: 7
-            arch_name: armv7
+            output: dnstt-client-armv7
 
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
+      # Langsung clone source code Mygod/dnstt tanpa perlu fork
+      - name: Clone Source Mygod/dnstt
+        run: git clone --depth 1 https://github.com/getlantern/dnstt src
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -48,14 +49,15 @@ jobs:
           GOARM: ${{ matrix.goarm }}
         run: |
           mkdir -p release
-          cd dnstt-client
-          go build -trimpath -ldflags="-s -w" -o ../release/dnstt-client .
-          cd ../release
-          zip dnstt-client-${{ matrix.arch_name }}.zip dnstt-client
+          cd src/dnstt-client
+          go build -trimpath -ldflags="-s -w" -o ../../release/dnstt-client .
+          
+          cd ../../release
+          zip ${{ matrix.output }}.zip dnstt-client
           rm dnstt-client
 
-      - name: Upload to GitHub Releases
+      - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.version }}
-          files: release/dnstt-client-${{ matrix.arch_name }}.zip
+          files: release/${{ matrix.output }}.zip
