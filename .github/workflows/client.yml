@@ -34,7 +34,7 @@ jobs:
     steps:
       # Langsung clone source code Mygod/dnstt tanpa perlu fork
       - name: Clone Source Mygod/dnstt
-        run: git clone --depth 1 https://github.com/getlantern/dnstt src
+        run: git clone --depth 1 https://github.com/Mygod/dnstt src
 
       - name: Setup Go
         uses: actions/setup-go@v5
