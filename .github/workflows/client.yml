@@ -1,0 +1,61 @@
+name: Build DNSTT Client
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag versi release (contoh: v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            arch_name: x86_64
+
+          - goos: linux
+            goarch: arm64
+            arch_name: aarch64
+
+          - goos: linux
+            goarch: arm
+            goarm: 7
+            arch_name: armv7
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Build & Zip dnstt-client
+        env:
+          CGO_ENABLED: 0
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          mkdir -p release
+          cd dnstt-client
+          go build -trimpath -ldflags="-s -w" -o ../release/dnstt-client .
+          cd ../release
+          zip dnstt-client-${{ matrix.arch_name }}.zip dnstt-client
+          rm dnstt-client
+
+      - name: Upload to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.version }}
+          files: release/dnstt-client-${{ matrix.arch_name }}.zip
