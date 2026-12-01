@@ -11,8 +11,8 @@ jobs:
       - name: Build dnstt-client (arm64 & x86_64)
         run: |
           mkdir -p out/arm64 out/amd64
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOBIN=$PWD/out/arm64 go install -ldflags="-s -w" https://bamsoftware.com
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOBIN=$PWD/out/amd64 go install -ldflags="-s -w" https://bamsoftware.com
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 GOBIN=$PWD/out/arm64 go install -ldflags="-s -w" bamsoftware.com
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOBIN=$PWD/out/amd64 go install -ldflags="-s -w" bamsoftware.com
           mv out/arm64/dnstt-client out/dnstt-client-arm64
           mv out/amd64/dnstt-client out/dnstt-client-x86_64
       - name: Upload Binaries
