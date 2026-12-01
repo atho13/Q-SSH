@@ -1,0 +1,21 @@
+name: Build dnstt-client Multi-Arch
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+      - name: Build dnstt-client (arm64 & x86_64)
+        run: |
+          git clone https://bamsoftware.com
+          cd dnstt/dnstt-client
+          mkdir -p out
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" -o out/dnstt-client-arm64
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o out/dnstt-client-x86_64
+      - name: Upload Binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: dnstt-client-binaries
+          path: dnstt/dnstt-client/out/*
