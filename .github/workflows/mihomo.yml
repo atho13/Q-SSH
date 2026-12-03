@@ -15,7 +15,7 @@ jobs:
       - name: Get Latest Mihomo Release Tag
         id: fetch
         run: |
-          TAG=$(curl -s https://github.com | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG=$(curl -s https://github.com/metacubex/mihomo | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
   build:
@@ -41,7 +41,7 @@ jobs:
 
       - name: Clone Official Release
         run: |
-          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com src
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/metacubex/mihomo src
 
       - name: Build with gVisor & Compress with UPX
         run: |
