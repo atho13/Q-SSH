@@ -34,7 +34,7 @@ jobs:
 
       - name: Clone & Trim Unused Modules
         run: |
-          git clone --depth 1 https://github.com src
+          git clone --depth 1 https://github.com/XTLS/Xray-core src
           sed -i '/mtproto/d; /kcp/d; /meek/d; /vless\/inbound/d; /vmess\/inbound/d; /toml/d; /yaml/d' src/main/distro/all/all.go
 
       - name: Build & Compress with UPX
