@@ -12,91 +12,45 @@ permissions:
   contents: write
 
 jobs:
-  build-x86_64:
-    runs-on: ubuntu-latest
-    container:
-      image: alpine:latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            output: badvpn-tun2socks-x86_64
+
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            output: badvpn-tun2socks-aarch64
+
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: Install build tools
-        run: apk add --no-cache git cmake make gcc g++ musl-dev linux-headers zip file
-
-      - name: Clone Source ambrop72/badvpn
-        run: git clone --depth 1 https://github.com/ambrop72/badvpn src
-
-      - name: Build & Zip Static x86_64
+      - name: Build Static badvpn-tun2socks in Alpine Docker
         run: |
-          mkdir -p src/build release
-          cd src/build
-          cmake .. \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DCMAKE_EXE_LINKER_FLAGS="-static" \
-            -DBUILD_NOTHING_BY_DEFAULT=1 \
-            -DBUILD_TUN2SOCKS=1
-          make -j$(nproc)
-          strip tun2socks/badvpn-tun2socks
-          file tun2socks/badvpn-tun2socks
-          cp tun2socks/badvpn-tun2socks ../../release/badvpn-tun2socks
-
-          cd ../../release
-          zip badvpn-tun2socks-x86_64.zip badvpn-tun2socks
-          rm badvpn-tun2socks
-
-      - name: Upload x86_64 Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: zip-x86_64
-          path: release/badvpn-tun2socks-x86_64.zip
-
-  build-aarch64:
-    runs-on: ubuntu-24.04-arm
-    container:
-      image: alpine:latest
-    steps:
-      - name: Install build tools
-        run: apk add --no-cache git cmake make gcc g++ musl-dev linux-headers zip file
-
-      - name: Clone Source ambrop72/badvpn
-        run: git clone --depth 1 https://github.com/ambrop72/badvpn src
-
-      - name: Build & Zip Static aarch64
-        run: |
-          mkdir -p src/build release
-          cd src/build
-          cmake .. \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DCMAKE_EXE_LINKER_FLAGS="-static" \
-            -DBUILD_NOTHING_BY_DEFAULT=1 \
-            -DBUILD_TUN2SOCKS=1
-          make -j$(nproc)
-          strip tun2socks/badvpn-tun2socks
-          file tun2socks/badvpn-tun2socks
-          cp tun2socks/badvpn-tun2socks ../../release/badvpn-tun2socks
-
-          cd ../../release
-          zip badvpn-tun2socks-aarch64.zip badvpn-tun2socks
-          rm badvpn-tun2socks
-
-      - name: Upload aarch64 Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: zip-aarch64
-          path: release/badvpn-tun2socks-aarch64.zip
-
-  publish-release:
-    needs: [build-x86_64, build-aarch64]
-    runs-on: ubuntu-latest # Berjalan di x64 Ubuntu biasa agar softprops/action-gh-release lancar
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: release
-          merge-multiple: true
+          mkdir -p release
+          docker run --rm -v "$PWD/release:/release" alpine:latest sh -c '
+            apk add --no-cache git cmake make gcc g++ musl-dev linux-headers zip file &&
+            git clone --depth 1 https://github.com/ambrop72/badvpn /src &&
+            mkdir -p /src/build && cd /src/build &&
+            cmake .. \
+              -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+              -DCMAKE_EXE_LINKER_FLAGS="-static" \
+              -DBUILD_NOTHING_BY_DEFAULT=1 \
+              -DBUILD_TUN2SOCKS=1 &&
+            make -j$(nproc) &&
+            strip tun2socks/badvpn-tun2socks &&
+            file tun2socks/badvpn-tun2socks &&
+            cp tun2socks/badvpn-tun2socks /release/badvpn-tun2socks &&
+            cd /release &&
+            zip ${{ matrix.output }}.zip badvpn-tun2socks &&
+            rm badvpn-tun2socks
+          '
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.version }}
           make_latest: false
-          files: |
-            release/badvpn-tun2socks-x86_64.zip
-            release/badvpn-tun2socks-aarch64.zip
+          files: release/${{ matrix.output }}.zip
