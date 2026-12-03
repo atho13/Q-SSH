@@ -2,17 +2,24 @@ name: CUSTOM-XRAY-BUILD
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Versi rilis (contoh: xray-lite-v1.0.0)"
-        required: true
-        default: "xray-lite-v26.11.9"
 
 permissions:
   contents: write
 
 jobs:
+  get-version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.fetch.outputs.tag }}
+    steps:
+      - name: Get Latest Xray Release Tag
+        id: fetch
+        run: |
+          TAG=$(curl -s https://github.com/XTLS/Xray-core | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
   build:
+    needs: get-version
     strategy:
       fail-fast: false
       matrix:
@@ -32,15 +39,9 @@ jobs:
         with:
           go-version: '1.23'
 
-      - name: Clone & Trim Unused Modules
-        #run: |
-          #git clone --depth 1 https://github.com/XTLS/Xray-core src
-          #sed -i '/mtproto/d; /kcp/d; /meek/d; /vless\/inbound/d; /vmess\/inbound/d; /toml/d; /yaml/d' src/main/distro/all/all.go
-            #- name: Clone Latest Official Release & Trim Unused Modules
+      - name: Clone Official Release & Trim Unused Modules
         run: |
-          LATEST_TAG=$(curl -s https://github.com | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-          echo "Building Xray version: $LATEST_TAG"
-          git clone --depth 1 --branch "$LATEST_TAG" https://github.com src
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/XTLS/Xray-core src
           sed -i '/mtproto/d; /kcp/d; /meek/d; /vless\/inbound/d; /vmess\/inbound/d; /toml/d; /yaml/d' src/main/distro/all/all.go
 
       - name: Build & Compress with UPX
@@ -57,6 +58,7 @@ jobs:
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.version }}
-          make_latest: false
+          tag_name: ${{ needs.get-version.outputs.tag }}
+          name: "Xray-core ${{ needs.get-version.outputs.tag }} (Lite)"
+          make_latest: true
           files: release/${{ matrix.output }}.zip
