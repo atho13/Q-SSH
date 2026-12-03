@@ -1,9 +1,9 @@
-name: Badvpn-tun2socks (x86_64 & aarch64)
+name: badvpn-tun2socks (x86_64 & aarch64)
 
 on:
   push:
     branches: [ main, master ]
-  workflow_dispatch: # Agar bisa dijalankan manual lewat tombol di GitHub
+  workflow_dispatch:
 
 jobs:
   build:
@@ -22,7 +22,10 @@ jobs:
         run: |
           mkdir -p badvpn/build-x86_64
           cd badvpn/build-x86_64
-          cmake .. -DBUILD_NOTHING_BY_DEFAULT=1 -DBUILD_TUN2SOCKS=1
+          cmake .. \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DBUILD_NOTHING_BY_DEFAULT=1 \
+            -DBUILD_TUN2SOCKS=1
           make -j$(nproc)
           cp tun2socks/badvpn-tun2socks ../../badvpn-tun2socks-x86_64
 
@@ -31,6 +34,7 @@ jobs:
           mkdir -p badvpn/build-aarch64
           cd badvpn/build-aarch64
           cmake .. \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_SYSTEM_NAME=Linux \
             -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
             -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
