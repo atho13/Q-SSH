@@ -6,7 +6,7 @@ on:
       version:
         description: "Versi rilis (contoh: xray-lite-v1.0.0)"
         required: true
-        default: "xray-lite-v13.04.00"
+        default: "xray-lite-v26.11.9"
 
 permissions:
   contents: write
@@ -33,8 +33,14 @@ jobs:
           go-version: '1.23'
 
       - name: Clone & Trim Unused Modules
+        #run: |
+          #git clone --depth 1 https://github.com/XTLS/Xray-core src
+          #sed -i '/mtproto/d; /kcp/d; /meek/d; /vless\/inbound/d; /vmess\/inbound/d; /toml/d; /yaml/d' src/main/distro/all/all.go
+            #- name: Clone Latest Official Release & Trim Unused Modules
         run: |
-          git clone --depth 1 https://github.com/XTLS/Xray-core src
+          LATEST_TAG=$(curl -s https://github.com | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "Building Xray version: $LATEST_TAG"
+          git clone --depth 1 --branch "$LATEST_TAG" https://github.com src
           sed -i '/mtproto/d; /kcp/d; /meek/d; /vless\/inbound/d; /vmess\/inbound/d; /toml/d; /yaml/d' src/main/distro/all/all.go
 
       - name: Build & Compress with UPX
