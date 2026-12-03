@@ -14,8 +14,14 @@ jobs:
     steps:
       - name: Get Latest Xray Release Tag
         id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          TAG=$(curl -s https://github.com/XTLS/Xray-core | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG=$(gh release view --repo XTLS/Xray-core --json tagName -q .tagName || true)
+          if [ -z "$TAG" ]; then
+            TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/XTLS/Xray-core | head -n 1 | sed 's/.*\///')
+          fi
+          echo "Detected Xray version: $TAG"
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
   build:
@@ -37,7 +43,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.23'
+          go-version: '1.24'
 
       - name: Clone Official Release & Trim Unused Modules
         run: |
