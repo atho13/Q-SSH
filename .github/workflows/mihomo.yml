@@ -1,0 +1,70 @@
+name: CUSTOM-MIHOMO-BUILD
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  get-version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.fetch.outputs.tag }}
+    steps:
+      - name: Get Latest Mihomo Release Tag
+        id: fetch
+        run: |
+          TAG=$(curl -s https://github.com | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+  build:
+    needs: get-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            goarch: amd64
+            output: mihomo-linux-amd64
+
+          - arch: aarch64
+            goarch: arm64
+            output: mihomo-linux-arm64
+
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Clone Official Release
+        run: |
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com src
+
+      - name: Build with gVisor & Compress with UPX
+        run: |
+          mkdir -p release
+          sudo apt-get update && sudo apt-get install -y upx-ucl gzip
+          cd src
+          VERSION="${{ needs.get-version.outputs.tag }}"
+          BUILDTIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
+            -tags with_gvisor \
+            -o ../release/mihomo \
+            -trimpath \
+            -ldflags="-s -w -buildid= -X '://github.com' -X '://github.com'" \
+            .
+          cd ../release
+          upx --best --lzma mihomo
+          gzip -c mihomo > ${{ matrix.output }}-${{ needs.get-version.outputs.tag }}.gz
+          rm mihomo
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.get-version.outputs.tag }}
+          name: "Mihomo ${{ needs.get-version.outputs.tag }} (UPX)"
+          make_latest: true
+          files: release/*.gz
