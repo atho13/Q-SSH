@@ -6,7 +6,7 @@ on:
       version:
         description: "Versi rilis (contoh: xray-lite-v1.0.0)"
         required: true
-        default: "xray-lite-v1.0.0"
+        default: "xray-lite-v13.04.00"
 
 permissions:
   contents: write
