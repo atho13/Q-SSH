@@ -21,7 +21,7 @@ jobs:
         run: apk add --no-cache git cmake make gcc g++ musl-dev linux-headers zip file
 
       - name: Clone Source ambrop72/badvpn
-        run: git clone --depth 1 https://github.com src
+        run: git clone --depth 1 https://github.com/ambrop72/badvpn src
 
       - name: Build & Zip Static x86_64
         run: |
