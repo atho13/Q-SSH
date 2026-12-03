@@ -6,68 +6,80 @@ on:
       version:
         description: "Versi rilis (contoh: badvpn-v1.0.0)"
         required: true
-        default: "badvpn-v1.0.0"
+        default: "badvpn-v1.1.0"
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  build-x86_64:
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            output: badvpn-tun2socks-x86_64
-            toolchain_url: "https://bootlin.com"
-            cc: x86_64-buildroot-linux-musl-gcc
-            strip_cmd: x86_64-buildroot-linux-musl-strip
-
-          - arch: aarch64
-            output: badvpn-tun2socks-aarch64
-            toolchain_url: "https://bootlin.com"
-            cc: aarch64-buildroot-linux-musl-gcc
-            strip_cmd: aarch64-buildroot-linux-musl-strip
-
+    container:
+      image: alpine:latest
     steps:
-      - name: Install dependencies & musl cross-compilers
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git cmake build-essential zip wget bzip2
-          mkdir -p /opt/toolchain
-          wget -qO- "${{ matrix.toolchain_url }}" | tar -xj --strip-components=1 -C /opt/toolchain
+      - name: Install build tools
+        run: apk add --no-cache git cmake make gcc g++ musl-dev linux-headers zip file
 
       - name: Clone Source ambrop72/badvpn
-        run: git clone --depth 1 https://github.com/ambrop72/badvpn src
+        run: git clone --depth 1 https://github.com src
 
-      - name: Build & Zip Static badvpn-tun2socks
-        env:
-          PATH: /opt/toolchain/bin:${{ env.PATH }}
+      - name: Build & Zip Static x86_64
         run: |
           mkdir -p src/build release
           cd src/build
           cmake .. \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DCMAKE_SYSTEM_NAME=Linux \
-            -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.arch }} \
-            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
             -DCMAKE_EXE_LINKER_FLAGS="-static" \
             -DBUILD_NOTHING_BY_DEFAULT=1 \
             -DBUILD_TUN2SOCKS=1
           make -j$(nproc)
-          ${{ matrix.strip_cmd }} tun2socks/badvpn-tun2socks
+          strip tun2socks/badvpn-tun2socks
           file tun2socks/badvpn-tun2socks
           cp tun2socks/badvpn-tun2socks ../../release/badvpn-tun2socks
 
           cd ../../release
-          zip ${{ matrix.output }}.zip badvpn-tun2socks
+          zip badvpn-tun2socks-x86_64.zip badvpn-tun2socks
           rm badvpn-tun2socks
 
-      - name: Publish to GitHub Releases
+      - name: Publish x86_64 to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.version }}
           make_latest: false
-          files: release/${{ matrix.output }}.zip
+          files: release/badvpn-tun2socks-x86_64.zip
+
+  build-aarch64:
+    runs-on: ubuntu-24.04-arm # Runner native ARM64 gratis dari GitHub
+    container:
+      image: alpine:latest
+    steps:
+      - name: Install build tools
+        run: apk add --no-cache git cmake make gcc g++ musl-dev linux-headers zip file
+
+      - name: Clone Source ambrop72/badvpn
+        run: git clone --depth 1 https://github.com/ambrop72/badvpn src
+
+      - name: Build & Zip Static aarch64
+        run: |
+          mkdir -p src/build release
+          cd src/build
+          cmake .. \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DBUILD_NOTHING_BY_DEFAULT=1 \
+            -DBUILD_TUN2SOCKS=1
+          make -j$(nproc)
+          strip tun2socks/badvpn-tun2socks
+          file tun2socks/badvpn-tun2socks
+          cp tun2socks/badvpn-tun2socks ../../release/badvpn-tun2socks
+
+          cd ../../release
+          zip badvpn-tun2socks-aarch64.zip badvpn-tun2socks
+          rm badvpn-tun2socks
+
+      - name: Publish aarch64 to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.version }}
+          make_latest: false
+          files: release/badvpn-tun2socks-aarch64.zip
