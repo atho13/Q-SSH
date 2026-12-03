@@ -1,4 +1,4 @@
-name: Manual Build DNSTT-CLIENT
+name: DNSTT-CLIENT
 
 on:
   workflow_dispatch:
