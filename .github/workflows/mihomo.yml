@@ -15,15 +15,18 @@ jobs:
       - name: Get Latest Mihomo Release Tag
         id: fetch
         run: |
-          TAG=$(curl -sL "https://github.com" | grep -m 1 '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/' || true)
+          TAG=$(curl -sL "https://github.com/metacubex/mihomo" | jq -r '.tag_name // empty')
+          if [ -z "$TAG" ]; then
+            TAG=$(curl -sL "https://github.com/metacubex/mihomo" | jq -r '.[0].tag_name // empty')
+          fi
           if [ -z "$TAG" ]; then
             TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/metacubex/mihomo | grep -E 'refs/tags/v[0-9]' | head -n 1 | awk -F/ '{print $NF}')
           fi
+          echo "Detected Mihomo version: $TAG"
           if [ -z "$TAG" ]; then
-            echo "Gagal mendapatkan versi Mihomo!"
+            echo "Error: Tag masih kosong!"
             exit 1
           fi
-          echo "Detected Mihomo version: $TAG"
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
   build:
