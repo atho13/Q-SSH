@@ -1,53 +1,73 @@
-name: badvpn-tun2socks (x86_64 & aarch64)
+name: BADVPN-TUN2SOCKS
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Versi rilis (contoh: badvpn-v1.0.0)"
+        required: true
+        default: "badvpn-v1.0.0"
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            output: badvpn-tun2socks-x86_64
+            toolchain_url: "https://bootlin.com"
+            cc: x86_64-buildroot-linux-musl-gcc
+            strip_cmd: x86_64-buildroot-linux-musl-strip
+
+          - arch: aarch64
+            output: badvpn-tun2socks-aarch64
+            toolchain_url: "https://bootlin.com"
+            cc: aarch64-buildroot-linux-musl-gcc
+            strip_cmd: aarch64-buildroot-linux-musl-strip
+
     steps:
-      - name: Install dependencies & cross-compiler
+      - name: Install dependencies & musl cross-compilers
         run: |
           sudo apt-get update
-          sudo apt-get install -y git cmake build-essential gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+          sudo apt-get install -y git cmake build-essential zip wget bzip2
+          mkdir -p /opt/toolchain
+          wget -qO- "${{ matrix.toolchain_url }}" | tar -xj --strip-components=1 -C /opt/toolchain
 
-      - name: Clone badvpn repository
-        run: |
-          git clone https://github.com/ambrop72/badvpn
+      - name: Clone Source ambrop72/badvpn
+        run: git clone --depth 1 https://github.com/ambrop72/badvpn src
 
-      - name: Build for x86_64
+      - name: Build & Zip Static badvpn-tun2socks
+        env:
+          PATH: /opt/toolchain/bin:${{ env.PATH }}
         run: |
-          mkdir -p badvpn/build-x86_64
-          cd badvpn/build-x86_64
-          cmake .. \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-            -DBUILD_NOTHING_BY_DEFAULT=1 \
-            -DBUILD_TUN2SOCKS=1
-          make -j$(nproc)
-          cp tun2socks/badvpn-tun2socks ../../badvpn-tun2socks-x86_64
-
-      - name: Build for aarch64 (ARM64)
-        run: |
-          mkdir -p badvpn/build-aarch64
-          cd badvpn/build-aarch64
+          mkdir -p src/build release
+          cd src/build
           cmake .. \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_SYSTEM_NAME=Linux \
-            -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
-            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
-            -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
+            -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.arch }} \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" \
             -DBUILD_NOTHING_BY_DEFAULT=1 \
             -DBUILD_TUN2SOCKS=1
           make -j$(nproc)
-          cp tun2socks/badvpn-tun2socks ../../badvpn-tun2socks-aarch64
+          ${{ matrix.strip_cmd }} tun2socks/badvpn-tun2socks
+          file tun2socks/badvpn-tun2socks
+          cp tun2socks/badvpn-tun2socks ../../release/badvpn-tun2socks
 
-      - name: Upload binaries as Artifacts
-        uses: actions/upload-artifact@v4
+          cd ../../release
+          zip ${{ matrix.output }}.zip badvpn-tun2socks
+          rm badvpn-tun2socks
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: badvpn-tun2socks-binaries
-          path: |
-            badvpn-tun2socks-x86_64
-            badvpn-tun2socks-aarch64
+          tag_name: ${{ github.event.inputs.version }}
+          make_latest: false
+          files: release/${{ matrix.output }}.zip
