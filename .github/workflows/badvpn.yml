@@ -1,0 +1,49 @@
+name: Badvpn-tun2socks (x86_64 & aarch64)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch: # Agar bisa dijalankan manual lewat tombol di GitHub
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install dependencies & cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git cmake build-essential gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+
+      - name: Clone badvpn repository
+        run: |
+          git clone https://github.com/ambrop72/badvpn
+
+      - name: Build for x86_64
+        run: |
+          mkdir -p badvpn/build-x86_64
+          cd badvpn/build-x86_64
+          cmake .. -DBUILD_NOTHING_BY_DEFAULT=1 -DBUILD_TUN2SOCKS=1
+          make -j$(nproc)
+          cp tun2socks/badvpn-tun2socks ../../badvpn-tun2socks-x86_64
+
+      - name: Build for aarch64 (ARM64)
+        run: |
+          mkdir -p badvpn/build-aarch64
+          cd badvpn/build-aarch64
+          cmake .. \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
+            -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
+            -DBUILD_NOTHING_BY_DEFAULT=1 \
+            -DBUILD_TUN2SOCKS=1
+          make -j$(nproc)
+          cp tun2socks/badvpn-tun2socks ../../badvpn-tun2socks-aarch64
+
+      - name: Upload binaries as Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: badvpn-tun2socks-binaries
+          path: |
+            badvpn-tun2socks-x86_64
+            badvpn-tun2socks-aarch64
