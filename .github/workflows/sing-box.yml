@@ -1,4 +1,4 @@
-name: CUSTOM-SINGBOX-PACKAGE-BUILD
+name: CUSTOM-SINGBOX-BUILD
 
 on:
   workflow_dispatch:
@@ -7,24 +7,7 @@ permissions:
   contents: write
 
 jobs:
-  get-version:
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.fetch.outputs.tag }}
-    steps:
-      - name: Get Latest Sing-Box Release Tag
-        id: fetch
-        run: |
-          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/SagerNet/sing-box | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
-          echo "Detected Sing-Box version: $TAG"
-          if [ -z "$TAG" ]; then
-            echo "Error: Tag masih kosong!"
-            exit 1
-          fi
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-
   build:
-    needs: get-version
     strategy:
       fail-fast: false
       matrix:
@@ -49,25 +32,21 @@ jobs:
       - name: Install UPX
         run: sudo apt-get update && sudo apt-get install -y upx-ucl gzip tar
 
-      - name: Clone Official Release
+      - name: Clone & Build Sing-Box
+        id: build_step
         run: |
-          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/SagerNet/sing-box src
-
-      - name: Build, Compress UPX & Create IPK + APK
-        env:
-          RELEASE_TAG: ${{ needs.get-version.outputs.tag }}
-        run: |
+          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/SagerNet/sing-box | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
+          VER_CLEAN="${TAG#v}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          
+          git clone --depth 1 --branch "$TAG" https://github.com/SagerNet/sing-box src
           mkdir -p release pkg_build/data/usr/bin pkg_build/data/etc/init.d pkg_build/data/etc/sing-box pkg_build/control
+          
           cd src
-          
-          VER_CLEAN="${RELEASE_TAG#v}"
-          TAGS="with_quic,with_grpc,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_v2ray_api,with_gvisor,with_tailscale"
-          
           CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
-            -v \
             -trimpath \
-            -tags "${TAGS}" \
-            -ldflags="-X https://github.com{VER_CLEAN} -s -w -buildid=" \
+            -tags "with_quic,with_grpc,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_v2ray_api,with_gvisor,with_tailscale" \
+            -ldflags="-s -w -buildid=" \
             -o ../pkg_build/data/usr/bin/sing-box \
             ./cmd/sing-box
             
@@ -75,15 +54,14 @@ jobs:
           upx --best --lzma pkg_build/data/usr/bin/sing-box
           chmod +x pkg_build/data/usr/bin/sing-box
           
-          # 1. Buat file .gz
-          gzip -c pkg_build/data/usr/bin/sing-box > release/${{ matrix.output }}-${RELEASE_TAG}.gz
+          # 1. File .gz
+          gzip -c pkg_build/data/usr/bin/sing-box > release/${{ matrix.output }}-${TAG}.gz
           
-          # 2. Siapkan file service & config
+          # 2. File service & config
           cat << 'EOF' > pkg_build/data/etc/init.d/sing-box
           #!/bin/sh /etc/rc.common
           USE_PROCD=1
           START=99
-
           start_service() {
             procd_open_instance
             procd_set_param command /usr/bin/sing-box run -c /etc/sing-box/config.json
@@ -95,7 +73,7 @@ jobs:
           chmod +x pkg_build/data/etc/init.d/sing-box
           echo '{}' > pkg_build/data/etc/sing-box/config.json
           
-          # 3. Buat file .ipk (OpenWrt opkg)
+          # 3. File .ipk
           cat << EOF > pkg_build/control/control
           Package: sing-box
           Version: ${VER_CLEAN}
@@ -103,16 +81,15 @@ jobs:
           Maintainer: Custom Build
           Section: net
           Priority: optional
-          Description: The universal proxy platform (UPX compressed)
+          Description: Sing-Box UPX
           EOF
           echo "/etc/sing-box/config.json" > pkg_build/control/conffiles
           echo "2.0" > pkg_build/debian-binary
-          
           cd pkg_build/data && tar -czf ../data.tar.gz . && cd ../..
           cd pkg_build/control && tar -czf ../control.tar.gz . && cd ../..
           cd pkg_build && tar -czf ../release/sing-box_${VER_CLEAN}_${{ matrix.opkg_arch }}.ipk ./debian-binary ./data.tar.gz ./control.tar.gz && cd ..
 
-          # 4. Buat file .apk (OpenWrt 24.10+ / Alpine apk)
+          # 4. File .apk
           mkdir -p apk_build
           cp -r pkg_build/data/* apk_build/
           SIZE=$(du -sb apk_build | awk '{print $1}')
@@ -120,7 +97,7 @@ jobs:
           cat << EOF > apk_build/.PKGINFO
           pkgname = sing-box
           pkgver = ${VER_CLEAN}-r0
-          pkgdesc = The universal proxy platform (UPX compressed)
+          pkgdesc = Sing-Box UPX
           url = https://sagernet.org
           builddate = ${BUILD_DATE}
           packager = Custom Build
@@ -133,8 +110,8 @@ jobs:
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "sing-box-${{ needs.get-version.outputs.tag }}"
-          name: "Sing-Box ${{ needs.get-version.outputs.tag }} (UPX IPK & APK)"
+          tag_name: "sing-box-${{ steps.build_step.outputs.tag }}"
+          name: "Sing-Box ${{ steps.build_step.outputs.tag }} (UPX IPK & APK)"
           make_latest: true
           files: |
             release/*.ipk
