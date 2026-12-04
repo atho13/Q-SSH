@@ -49,7 +49,8 @@ jobs:
       - name: Install UPX & nFPM
         run: |
           sudo apt-get update && sudo apt-get install -y upx-ucl gzip
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          echo 'deb [trusted=yes] github.com/goreleaser/nfpm/v2/cmd/nfpm@latest /' | sudo tee /etc/apt/sources.list.d/goreleaser.list
+          sudo apt-get update && sudo apt-get install -y nfpm
 
       - name: Clone Official Release
         run: |
@@ -62,13 +63,13 @@ jobs:
           
           VER="${{ needs.get-version.outputs.tag }}"
           VER_CLEAN="${VER#v}"
-          TAGS=$(cat release/DEFAULT_BUILD_TAGS | tr '\n' ',')
+          TAGS=$(grep -vE '^(with_naive_outbound|with_embedded_tor)$' release/DEFAULT_BUILD_TAGS | tr '\n' ',')
           
           CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
             -v \
             -trimpath \
             -tags "${TAGS}" \
-            -ldflags="-X '://github.com{VER_CLEAN}' -s -w -buildid=" \
+            -ldflags="-X 'https://github.com{VER_CLEAN}' -s -w -buildid=" \
             -o ../pkg_files/sing-box \
             ./cmd/sing-box
             
@@ -76,10 +77,8 @@ jobs:
           upx --best --lzma pkg_files/sing-box
           chmod +x pkg_files/sing-box
           
-          # 1. Buat versi .gz mentah
           gzip -c pkg_files/sing-box > release/${{ matrix.output }}-${VER}.gz
           
-          # Siapkan file service OpenWrt (procd) & config default
           cat << 'EOF' > pkg_files/sing-box.init
           #!/bin/sh /etc/rc.common
           USE_PROCD=1
@@ -96,7 +95,6 @@ jobs:
           chmod +x pkg_files/sing-box.init
           echo '{}' > pkg_files/config.json
 
-          # 2. Buat konfigurasi nFPM untuk .ipk (OpenWrt opkg)
           cat << EOF > nfpm-ipk.yaml
           name: "sing-box"
           arch: "${{ matrix.opkg_arch }}"
@@ -116,7 +114,6 @@ jobs:
           EOF
           nfpm package -f nfpm-ipk.yaml -p ipk -t release/
 
-          # 3. Buat konfigurasi nFPM untuk .apk (OpenWrt 24.10+ apk)
           cat << EOF > nfpm-apk.yaml
           name: "sing-box"
           arch: "${{ matrix.apk_arch }}"
