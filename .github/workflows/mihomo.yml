@@ -1,5 +1,7 @@
 name: CUSTOM-MIHOMO-BUILD
 
+name: CUSTOM-MIHOMO-BUILD
+
 on:
   workflow_dispatch:
 
@@ -29,12 +31,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - arch: x86_64
-            goarch: amd64
+          - target: linux-amd64
             output: mihomo-linux-amd64
 
-          - arch: aarch64
-            goarch: arm64
+          - target: linux-arm64
             output: mihomo-linux-arm64
 
     runs-on: ubuntu-latest
@@ -46,29 +46,18 @@ jobs:
 
       - name: Clone Official Release
         run: |
-          echo "Cloning tag: ${{ needs.get-version.outputs.tag }}"
           git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/metacubex/mihomo src
 
-      - name: Build with gVisor & Compress with UPX
+      - name: Build & Compress with UPX
         run: |
           mkdir -p release
-          sudo apt-get update && sudo apt-get install -y upx-ucl gzip
+          sudo apt-get update && sudo apt-get install -y upx-ucl gzip make
           cd src
+          make ${{ matrix.target }}
           
-          VER=$(git describe --tags --always)
-          BTIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          
-          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
-            -tags with_gvisor \
-            -o ../release/mihomo \
-            -trimpath \
-            -ldflags="-s -w -buildid= -X https://github.com{VER} -X https://github.com{BTIME}" \
-            .
-            
-          cd ../release
-          upx --best --lzma mihomo
-          gzip -c mihomo > ${{ matrix.output }}-${VER}.gz
-          rm mihomo
+          BIN_FILE=$(ls bin/${{ matrix.output }}*)
+          upx --best --lzma "$BIN_FILE"
+          gzip -c "$BIN_FILE" > ../release/${{ matrix.output }}-${{ needs.get-version.outputs.tag }}.gz
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
