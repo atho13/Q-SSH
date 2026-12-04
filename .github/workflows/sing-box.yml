@@ -1,4 +1,4 @@
-name: CUSTOM-SINGBOX
+name: CUSTOM-SINGBOX-PACKAGE-BUILD
 
 on:
   workflow_dispatch:
@@ -49,11 +49,14 @@ jobs:
       - name: Install UPX & nFPM
         run: |
           sudo apt-get update && sudo apt-get install -y upx-ucl gzip curl
-          curl -sfL https://goreleaser.com | sudo sh -s -- -b /usr/local/bin
+          NFPM_VER=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/SagerNet/sing-box | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
+          curl -sL "https://github.com/releases/download/${NFPM_VER}/nfpm_${NFPM_VER#v}_amd64.deb" -o nfpm.deb
+          sudo dpkg -i nfpm.deb
+          rm nfpm.deb
 
       - name: Clone Official Release
         run: |
-          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/SagerNet/sing-box src
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com src
 
       - name: Build, Compress UPX & Package (.ipk & .apk)
         run: |
@@ -76,10 +79,10 @@ jobs:
           upx --best --lzma pkg_files/sing-box
           chmod +x pkg_files/sing-box
           
-          # 1. Buat versi .gz mentah (opsional untuk manual replace)
+          # 1. Buat versi .gz mentah
           gzip -c pkg_files/sing-box > release/${{ matrix.output }}-${VER}.gz
           
-          # Siapkan file service OpenWrt (procd) & config default jika belum ada
+          # Siapkan file service OpenWrt (procd) & config default
           cat << 'EOF' > pkg_files/sing-box.init
           #!/bin/sh /etc/rc.common
           USE_PROCD=1
