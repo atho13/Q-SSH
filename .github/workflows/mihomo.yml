@@ -15,7 +15,7 @@ jobs:
       - name: Get Latest Mihomo Release Tag
         id: fetch
         run: |
-          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
+          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/metacubex/mihomo | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
           echo "Detected Mihomo version: $TAG"
           if [ -z "$TAG" ]; then
             echo "Error: Tag masih kosong!"
@@ -47,7 +47,7 @@ jobs:
       - name: Clone Official Release
         run: |
           echo "Cloning tag: ${{ needs.get-version.outputs.tag }}"
-          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com src
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/metacubex/mihomo src
 
       - name: Build with gVisor & Compress with UPX
         run: |
