@@ -54,12 +54,13 @@ jobs:
           git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/SagerNet/sing-box src
 
       - name: Build, Compress UPX & Create IPK + APK
+        env:
+          RELEASE_TAG: ${{ needs.get-version.outputs.tag }}
         run: |
           mkdir -p release pkg_build/data/usr/bin pkg_build/data/etc/init.d pkg_build/data/etc/sing-box pkg_build/control
           cd src
           
-          VER=$(git describe --tags --always)
-          VER_CLEAN="${VER#v}"
+          VER_CLEAN="${RELEASE_TAG#v}"
           TAGS="with_quic,with_grpc,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_v2ray_api,with_gvisor,with_tailscale"
           
           CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
@@ -75,7 +76,7 @@ jobs:
           chmod +x pkg_build/data/usr/bin/sing-box
           
           # 1. Buat file .gz
-          gzip -c pkg_build/data/usr/bin/sing-box > release/${{ matrix.output }}-${VER}.gz
+          gzip -c pkg_build/data/usr/bin/sing-box > release/${{ matrix.output }}-${RELEASE_TAG}.gz
           
           # 2. Siapkan file service & config
           cat << 'EOF' > pkg_build/data/etc/init.d/sing-box
