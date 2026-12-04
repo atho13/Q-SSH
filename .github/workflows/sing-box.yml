@@ -31,12 +31,10 @@ jobs:
         include:
           - goarch: amd64
             opkg_arch: x86_64
-            apk_arch: x86_64
             output: sing-box-linux-amd64
 
           - goarch: arm64
             opkg_arch: aarch64_generic
-            apk_arch: aarch64
             output: sing-box-linux-arm64
 
     runs-on: ubuntu-latest
@@ -46,21 +44,16 @@ jobs:
         with:
           go-version: '1.26'
 
-      - name: Install nFPM
-        uses: goreleaser/nfpm-action@v1
-        with:
-          version: latest
-
       - name: Install UPX
-        run: sudo apt-get update && sudo apt-get install -y upx-ucl gzip
+        run: sudo apt-get update && sudo apt-get install -y upx-ucl gzip tar
 
       - name: Clone Official Release
         run: |
           git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/SagerNet/sing-box src
 
-      - name: Build, Compress UPX & Package (.ipk & .apk)
+      - name: Build, Compress UPX & Create IPK
         run: |
-          mkdir -p release pkg_files
+          mkdir -p release pkg_build/data/usr/bin pkg_build/data/etc/init.d pkg_build/data/etc/sing-box pkg_build/control
           cd src
           
           VER="${{ needs.get-version.outputs.tag }}"
@@ -72,16 +65,18 @@ jobs:
             -trimpath \
             -tags "${TAGS}" \
             -ldflags="-X 'https://github.com{VER_CLEAN}' -s -w -buildid=" \
-            -o ../pkg_files/sing-box \
+            -o ../pkg_build/data/usr/bin/sing-box \
             ./cmd/sing-box
             
           cd ..
-          upx --best --lzma pkg_files/sing-box
-          chmod +x pkg_files/sing-box
+          upx --best --lzma pkg_build/data/usr/bin/sing-box
+          chmod +x pkg_build/data/usr/bin/sing-box
           
-          gzip -c pkg_files/sing-box > release/${{ matrix.output }}-${VER}.gz
+          # 1. Buat file .gz
+          gzip -c pkg_build/data/usr/bin/sing-box > release/${{ matrix.output }}-${VER}.gz
           
-          cat << 'EOF' > pkg_files/sing-box.init
+          # 2. Siapkan file service & config untuk .ipk
+          cat << 'EOF' > pkg_build/data/etc/init.d/sing-box
           #!/bin/sh /etc/rc.common
           USE_PROCD=1
           START=99
@@ -94,53 +89,33 @@ jobs:
             procd_close_instance
           }
           EOF
-          chmod +x pkg_files/sing-box.init
-          echo '{}' > pkg_files/config.json
-
-          cat << EOF > nfpm-ipk.yaml
-          name: "sing-box"
-          arch: "${{ matrix.opkg_arch }}"
-          platform: "linux"
-          version: "${VER_CLEAN}"
-          section: "net"
-          maintainer: "Custom Build"
-          description: "The universal proxy platform (UPX compressed)"
-          contents:
-            - src: ./pkg_files/sing-box
-              dst: /usr/bin/sing-box
-            - src: ./pkg_files/sing-box.init
-              dst: /etc/init.d/sing-box
-            - src: ./pkg_files/config.json
-              dst: /etc/sing-box/config.json
-              type: config|noreplace
+          chmod +x pkg_build/data/etc/init.d/sing-box
+          echo '{}' > pkg_build/data/etc/sing-box/config.json
+          
+          # 3. Buat metadata kontrol .ipk
+          cat << EOF > pkg_build/control/control
+          Package: sing-box
+          Version: ${VER_CLEAN}
+          Architecture: ${{ matrix.opkg_arch }}
+          Maintainer: Custom Build
+          Section: net
+          Priority: optional
+          Description: The universal proxy platform (UPX compressed)
           EOF
-          nfpm package -f nfpm-ipk.yaml -p ipk -t release/
-
-          cat << EOF > nfpm-apk.yaml
-          name: "sing-box"
-          arch: "${{ matrix.apk_arch }}"
-          platform: "linux"
-          version: "${VER_CLEAN}"
-          maintainer: "Custom Build"
-          description: "The universal proxy platform (UPX compressed)"
-          contents:
-            - src: ./pkg_files/sing-box
-              dst: /usr/bin/sing-box
-            - src: ./pkg_files/sing-box.init
-              dst: /etc/init.d/sing-box
-            - src: ./pkg_files/config.json
-              dst: /etc/sing-box/config.json
-              type: config|noreplace
-          EOF
-          nfpm package -f nfpm-apk.yaml -p apk -t release/
+          echo "/etc/sing-box/config.json" > pkg_build/control/conffiles
+          echo "2.0" > pkg_build/debian-binary
+          
+          # 4. Bungkus menjadi file .ipk murni dengan tar & gzip
+          cd pkg_build/data && tar -czf ../data.tar.gz . && cd ../..
+          cd pkg_build/control && tar -czf ../control.tar.gz . && cd ../..
+          cd pkg_build && tar -czf ../release/sing-box_${VER_CLEAN}_${{ matrix.opkg_arch }}.ipk ./debian-binary ./data.tar.gz ./control.tar.gz && cd ..
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "sing-box-${{ needs.get-version.outputs.tag }}"
-          name: "Sing-Box ${{ needs.get-version.outputs.tag }} (UPX IPK/APK)"
+          name: "Sing-Box ${{ needs.get-version.outputs.tag }} (UPX IPK)"
           make_latest: true
           files: |
             release/*.ipk
-            release/*.apk
             release/*.gz
