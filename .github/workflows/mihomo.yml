@@ -50,26 +50,24 @@ jobs:
           git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/metacubex/mihomo src
 
       - name: Build with gVisor & Compress with UPX
-        env:
-          BUILD_TAG: ${{ needs.get-version.outputs.tag }}
         run: |
           mkdir -p release
           sudo apt-get update && sudo apt-get install -y upx-ucl gzip
           cd src
-          BUILDTIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           
-          echo "Building version: ${BUILD_TAG} at ${BUILDTIME}"
+          VER=$(git describe --tags --always)
+          BTIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           
           CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
             -tags with_gvisor \
             -o ../release/mihomo \
             -trimpath \
-            -ldflags="-s -w -buildid= -X ://github.com{BUILD_TAG} -X ://github.com{BUILDTIME}" \
+            -ldflags="-s -w -buildid= -X https://github.com{VER} -X https://github.com{BTIME}" \
             .
             
           cd ../release
           upx --best --lzma mihomo
-          gzip -c mihomo > ${{ matrix.output }}-${BUILD_TAG}.gz
+          gzip -c mihomo > ${{ matrix.output }}-${VER}.gz
           rm mihomo
 
       - name: Publish to GitHub Releases
