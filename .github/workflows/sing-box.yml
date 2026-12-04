@@ -48,15 +48,12 @@ jobs:
 
       - name: Install UPX & nFPM
         run: |
-          sudo apt-get update && sudo apt-get install -y upx-ucl gzip curl
-          NFPM_VER=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/SagerNet/sing-box | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
-          curl -sL "https://github.com/releases/download/${NFPM_VER}/nfpm_${NFPM_VER#v}_amd64.deb" -o nfpm.deb
-          sudo dpkg -i nfpm.deb
-          rm nfpm.deb
+          sudo apt-get update && sudo apt-get install -y upx-ucl gzip
+          go install https://github.com/goreleaser/goreleaser
 
       - name: Clone Official Release
         run: |
-          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com src
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/SagerNet/sing-box src
 
       - name: Build, Compress UPX & Package (.ipk & .apk)
         run: |
