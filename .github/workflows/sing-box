@@ -1,4 +1,4 @@
-name: CUSTOM-SINGBOX-PACKAGE-BUILD
+name: CUSTOM-SINGBOX
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ jobs:
       - name: Get Latest Sing-Box Release Tag
         id: fetch
         run: |
-          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
+          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/SagerNet/sing-box | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
           echo "Detected Sing-Box version: $TAG"
           if [ -z "$TAG" ]; then
             echo "Error: Tag masih kosong!"
@@ -53,7 +53,7 @@ jobs:
 
       - name: Clone Official Release
         run: |
-          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com src
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/SagerNet/sing-box src
 
       - name: Build, Compress UPX & Package (.ipk & .apk)
         run: |
