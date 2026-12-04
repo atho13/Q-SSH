@@ -1,0 +1,147 @@
+name: CUSTOM-SINGBOX-PACKAGE-BUILD
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  get-version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.fetch.outputs.tag }}
+    steps:
+      - name: Get Latest Sing-Box Release Tag
+        id: fetch
+        run: |
+          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
+          echo "Detected Sing-Box version: $TAG"
+          if [ -z "$TAG" ]; then
+            echo "Error: Tag masih kosong!"
+            exit 1
+          fi
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+  build:
+    needs: get-version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goarch: amd64
+            opkg_arch: x86_64
+            apk_arch: x86_64
+            output: sing-box-linux-amd64
+
+          - goarch: arm64
+            opkg_arch: aarch64_generic
+            apk_arch: aarch64
+            output: sing-box-linux-arm64
+
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Install UPX & nFPM
+        run: |
+          sudo apt-get update && sudo apt-get install -y upx-ucl gzip curl
+          curl -sfL https://goreleaser.com | sudo sh -s -- -b /usr/local/bin
+
+      - name: Clone Official Release
+        run: |
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com src
+
+      - name: Build, Compress UPX & Package (.ipk & .apk)
+        run: |
+          mkdir -p release pkg_files
+          cd src
+          
+          VER="${{ needs.get-version.outputs.tag }}"
+          VER_CLEAN="${VER#v}"
+          TAGS=$(cat release/DEFAULT_BUILD_TAGS | tr '\n' ',')
+          
+          CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
+            -v \
+            -trimpath \
+            -tags "${TAGS}" \
+            -ldflags="-X '://github.com{VER_CLEAN}' -s -w -buildid=" \
+            -o ../pkg_files/sing-box \
+            ./cmd/sing-box
+            
+          cd ..
+          upx --best --lzma pkg_files/sing-box
+          chmod +x pkg_files/sing-box
+          
+          # 1. Buat versi .gz mentah (opsional untuk manual replace)
+          gzip -c pkg_files/sing-box > release/${{ matrix.output }}-${VER}.gz
+          
+          # Siapkan file service OpenWrt (procd) & config default jika belum ada
+          cat << 'EOF' > pkg_files/sing-box.init
+          #!/bin/sh /etc/rc.common
+          USE_PROCD=1
+          START=99
+
+          start_service() {
+            procd_open_instance
+            procd_set_param command /usr/bin/sing-box run -c /etc/sing-box/config.json
+            procd_set_param respawn
+            procd_set_param stderr 1
+            procd_close_instance
+          }
+          EOF
+          chmod +x pkg_files/sing-box.init
+          echo '{}' > pkg_files/config.json
+
+          # 2. Buat konfigurasi nFPM untuk .ipk (OpenWrt opkg)
+          cat << EOF > nfpm-ipk.yaml
+          name: "sing-box"
+          arch: "${{ matrix.opkg_arch }}"
+          platform: "linux"
+          version: "${VER_CLEAN}"
+          section: "net"
+          maintainer: "Custom Build"
+          description: "The universal proxy platform (UPX compressed)"
+          contents:
+            - src: ./pkg_files/sing-box
+              dst: /usr/bin/sing-box
+            - src: ./pkg_files/sing-box.init
+              dst: /etc/init.d/sing-box
+            - src: ./pkg_files/config.json
+              dst: /etc/sing-box/config.json
+              type: config|noreplace
+          EOF
+          nfpm package -f nfpm-ipk.yaml -p ipk -t release/
+
+          # 3. Buat konfigurasi nFPM untuk .apk (OpenWrt 24.10+ apk)
+          cat << EOF > nfpm-apk.yaml
+          name: "sing-box"
+          arch: "${{ matrix.apk_arch }}"
+          platform: "linux"
+          version: "${VER_CLEAN}"
+          maintainer: "Custom Build"
+          description: "The universal proxy platform (UPX compressed)"
+          contents:
+            - src: ./pkg_files/sing-box
+              dst: /usr/bin/sing-box
+            - src: ./pkg_files/sing-box.init
+              dst: /etc/init.d/sing-box
+            - src: ./pkg_files/config.json
+              dst: /etc/sing-box/config.json
+              type: config|noreplace
+          EOF
+          nfpm package -f nfpm-apk.yaml -p apk -t release/
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "sing-box-${{ needs.get-version.outputs.tag }}"
+          name: "Sing-Box ${{ needs.get-version.outputs.tag }} (UPX IPK/APK)"
+          make_latest: true
+          files: |
+            release/*.ipk
+            release/*.apk
+            release/*.gz
