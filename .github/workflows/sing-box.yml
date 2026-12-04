@@ -58,7 +58,7 @@ jobs:
           
           VER="${{ needs.get-version.outputs.tag }}"
           VER_CLEAN="${VER#v}"
-          TAGS=$(grep -vE '^(with_naive_outbound|with_embedded_tor)$' release/DEFAULT_BUILD_TAGS | tr '\n' ',')
+          TAGS="with_quic,with_grpc,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_v2ray_api,with_gvisor,with_tailscale"
           
           CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
             -v \
