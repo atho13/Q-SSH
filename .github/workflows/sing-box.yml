@@ -49,8 +49,7 @@ jobs:
       - name: Install UPX & nFPM
         run: |
           sudo apt-get update && sudo apt-get install -y upx-ucl gzip
-          go install https://github.com
-
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
 
       - name: Clone Official Release
         run: |
