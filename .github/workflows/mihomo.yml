@@ -1,7 +1,5 @@
 name: CUSTOM-MIHOMO-BUILD
 
-name: CUSTOM-MIHOMO-BUILD
-
 on:
   workflow_dispatch:
 
