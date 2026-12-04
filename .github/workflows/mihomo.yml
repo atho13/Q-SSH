@@ -15,13 +15,7 @@ jobs:
       - name: Get Latest Mihomo Release Tag
         id: fetch
         run: |
-          TAG=$(curl -sL "https://github.com/metacubex/mihomo" | jq -r '.tag_name // empty')
-          if [ -z "$TAG" ]; then
-            TAG=$(curl -sL "https://github.com/metacubex/mihomo" | jq -r '.[0].tag_name // empty')
-          fi
-          if [ -z "$TAG" ]; then
-            TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/metacubex/mihomo | grep -E 'refs/tags/v[0-9]' | head -n 1 | awk -F/ '{print $NF}')
-          fi
+          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
           echo "Detected Mihomo version: $TAG"
           if [ -z "$TAG" ]; then
             echo "Error: Tag masih kosong!"
@@ -53,7 +47,7 @@ jobs:
       - name: Clone Official Release
         run: |
           echo "Cloning tag: ${{ needs.get-version.outputs.tag }}"
-          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com/metacubex/mihomo src
+          git clone --depth 1 --branch "${{ needs.get-version.outputs.tag }}" https://github.com src
 
       - name: Build with gVisor & Compress with UPX
         run: |
@@ -62,12 +56,14 @@ jobs:
           cd src
           VERSION="${{ needs.get-version.outputs.tag }}"
           BUILDTIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          
           CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build \
             -tags with_gvisor \
             -o ../release/mihomo \
             -trimpath \
-            -ldflags="-s -w -buildid= -X=://github.com{VERSION} -X=://github.com{BUILDTIME}" \
+            -ldflags="-s -w -buildid= -X '://github.com{VERSION}' -X '://github.com{BUILDTIME}'" \
             .
+            
           cd ../release
           upx --best --lzma mihomo
           gzip -c mihomo > ${{ matrix.output }}-${{ needs.get-version.outputs.tag }}.gz
