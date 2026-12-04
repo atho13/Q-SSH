@@ -61,7 +61,7 @@ jobs:
             -tags with_gvisor \
             -o ../release/mihomo \
             -trimpath \
-            -ldflags="-s -w -buildid= -X '://github.com{VERSION}' -X '://github.com{BUILDTIME}'" \
+            -ldflags="-s -w -buildid= -X ://github.com{VERSION} -X ://github.com{BUILDTIME}" \
             .
             
           cd ../release
