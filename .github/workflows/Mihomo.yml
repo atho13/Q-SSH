@@ -1,0 +1,117 @@
+name: CUSTOM-MIHOMO-PACKAGE-BUILD
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-amd64
+            opkg_arch: x86_64
+            apk_arch: x86_64
+            output: mihomo-linux-amd64
+
+          - target: linux-arm64
+            opkg_arch: aarch64_generic
+            apk_arch: aarch64
+            output: mihomo-linux-arm64
+
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Install UPX
+        run: sudo apt-get update && sudo apt-get install -y upx-ucl gzip tar make
+
+      - name: Clone & Build Mihomo
+        id: build_step
+        run: |
+          TAG=$(git ls-remote --tags --refs --sort="-v:refname" https://github.com/MetaCubeX/mihomo | grep -E 'refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 | awk -F/ '{print $NF}')
+          VER_CLEAN="${TAG#v}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          
+          git clone --depth 1 --branch "$TAG" https://github.com/MetaCubeX/mihomo src
+          mkdir -p release pkg_build/data/usr/bin pkg_build/data/etc/init.d pkg_build/data/etc/mihomo pkg_build/control
+          
+          cd src
+          make ${{ matrix.target }}
+          
+          BIN_FILE=$(ls bin/${{ matrix.output }}*)
+          cp "$BIN_FILE" ../pkg_build/data/usr/bin/mihomo
+          
+          cd ..
+          upx --best --lzma pkg_build/data/usr/bin/mihomo
+          chmod +x pkg_build/data/usr/bin/mihomo
+          
+          # 1. File .gz (untuk OpenClash / manual replace)
+          gzip -c pkg_build/data/usr/bin/mihomo > release/${{ matrix.output }}-${TAG}.gz
+          
+          # 2. File service OpenWrt (procd) & config default
+          cat << 'EOF' > pkg_build/data/etc/init.d/mihomo
+          #!/bin/sh /etc/rc.common
+          USE_PROCD=1
+          START=99
+          start_service() {
+            procd_open_instance
+            procd_set_param command /usr/bin/mihomo -d /etc/mihomo
+            procd_set_param respawn
+            procd_set_param stderr 1
+            procd_close_instance
+          }
+          EOF
+          chmod +x pkg_build/data/etc/init.d/mihomo
+          echo 'mixed-port: 7890' > pkg_build/data/etc/mihomo/config.yaml
+          
+          # 3. File .ipk (OpenWrt opkg)
+          cat << EOF > pkg_build/control/control
+          Package: mihomo
+          Version: ${VER_CLEAN}
+          Architecture: ${{ matrix.opkg_arch }}
+          Maintainer: Custom Build
+          Section: net
+          Priority: optional
+          Description: Mihomo proxy core (UPX compressed)
+          EOF
+          echo "/etc/mihomo/config.yaml" > pkg_build/control/conffiles
+          echo "2.0" > pkg_build/debian-binary
+          cd pkg_build/data && tar -czf ../data.tar.gz . && cd ../..
+          cd pkg_build/control && tar -czf ../control.tar.gz . && cd ../..
+          cd pkg_build && tar -czf ../release/mihomo_${VER_CLEAN}_${{ matrix.opkg_arch }}.ipk ./debian-binary ./data.tar.gz ./control.tar.gz && cd ..
+
+          # 4. File .apk (OpenWrt 24.10+ / Alpine apk)
+          mkdir -p apk_build
+          cp -r pkg_build/data/* apk_build/
+          SIZE=$(du -sb apk_build | awk '{print $1}')
+          BUILD_DATE=$(date +%s)
+          cat << EOF > apk_build/.PKGINFO
+          pkgname = mihomo
+          pkgver = ${VER_CLEAN}-r0
+          pkgdesc = Mihomo proxy core (UPX compressed)
+          url = https://metacubex.one
+          builddate = ${BUILD_DATE}
+          packager = Custom Build
+          size = ${SIZE}
+          arch = ${{ matrix.apk_arch }}
+          license = GPL-3.0-or-later
+          EOF
+          cd apk_build && tar --format=ustar -czf ../release/mihomo-${VER_CLEAN}-r0.${{ matrix.apk_arch }}.apk .PKGINFO usr etc && cd ..
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "mihomo-${{ steps.build_step.outputs.tag }}"
+          name: "Mihomo ${{ steps.build_step.outputs.tag }} (UPX IPK & APK)"
+          make_latest: true
+          files: |
+            release/*.ipk
+            release/*.apk
+            release/*.gz
