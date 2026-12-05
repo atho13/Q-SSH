@@ -1,4 +1,4 @@
-name: CUSTOM-SINGBOX-BUILD
+name: CUSTOM-SINGBOX-PACKAGE-BUILD
 
 on:
   workflow_dispatch:
